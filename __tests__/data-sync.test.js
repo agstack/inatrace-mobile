@@ -1,12 +1,14 @@
 import React from 'react';
 import { Alert, Text } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
+import { router } from 'expo-router';
 import DataSync from '../app/(app)/data-sync';
 import { AuthContext } from '@/context/AuthContext';
 import realm from '@/realm/useRealm';
+import { SessionExpiredError } from '@/utils/session';
 import http from 'http';
 
-jest.mock('expo-router', () => ({ useNavigation: () => ({ setOptions: jest.fn(), goBack: jest.fn() }) }));
+jest.mock('expo-router', () => ({ useNavigation: () => ({ setOptions: jest.fn(), goBack: jest.fn() }), router: { push: jest.fn() } }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
@@ -191,5 +193,37 @@ test('sends active-context data to a local HTTP fixture', async () => {
   } finally {
     if (tree) await act(async () => tree.unmount());
     await new Promise(resolve => fixture.close(resolve));
+  }
+});
+
+test('keeps pending records and offers login when the session expires', async () => {
+  const pending = { id: 's-1', userId: '1', name: 'Session', surname: '', synced: false,
+    data: JSON.stringify({ id: 's-1', name: 'Session', plots: [] }) };
+  realm.realmRead.mockImplementation(async schema => schema.name === 'Farmer' ? [pending] : []);
+  const send = jest.fn(async () => { throw new SessionExpiredError(); });
+  const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  let tree;
+  try {
+    await act(async () => { tree = renderer.create(<AuthContext.Provider value={{
+      isConnected: true, makeRequest: send, selectedCompany: 2, user: { id: 1 },
+      guestAccess: false, instance: 'https://server-b.example', refreshFarmers: jest.fn(),
+    }}><DataSync /></AuthContext.Provider>); });
+    const sync = tree.root.findAll(node => typeof node.props?.onPress === 'function').find(p => p.findAllByType(Text)
+      .some(t => t.props.children === 'home.syncData'));
+    await act(async () => { await sync.props.onPress(); });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(realm.realmUpdate).not.toHaveBeenCalled();
+    expect(realm.realmDeleteOne).not.toHaveBeenCalled();
+    const sessionAlert = alert.mock.calls.find(([title]) => title === 'synced.sessionExpiredTitle');
+    expect(sessionAlert).toBeDefined();
+    const login = sessionAlert[2].find(button => button.text === 'synced.logIn');
+    expect(login).toBeDefined();
+    await act(async () => { login.onPress(); });
+    expect(router.push).toHaveBeenCalledWith('/login');
+  } finally {
+    if (tree) await act(async () => tree.unmount());
+    alert.mockRestore();
+    log.mockRestore();
   }
 });

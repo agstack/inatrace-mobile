@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { Pencil, RefreshCw } from 'lucide-react-native';
 import {
   useCallback,
@@ -33,8 +34,9 @@ import Selector from '@/components/common/Selector';
 import { User } from '@/types/user';
 import Colors from '@/constants/Colors';
 import { currentOfflinePath } from '@/realm/context';
-import { isCurrentSession, sessionGeneration } from '@/utils/sessionRequests';
 import { copyLegacyPending, legacyPendingCounts } from '@/realm/legacyRecovery';
+import { isSessionExpiredError } from '@/utils/session';
+import { isCurrentSession, sessionGeneration } from '@/utils/sessionRequests';
 
 export default function DataSync() {
   const insets = useSafeAreaInsets();
@@ -156,6 +158,7 @@ export default function DataSync() {
       if (!isCurrentSession(generation) || currentOfflinePath() !== context) throw new Error('Session changed');
     };
     let success = true;
+    let sessionExpired = false;
 
     try {
       const attachedPlotIds = new Set<string>();
@@ -218,6 +221,7 @@ export default function DataSync() {
           }
           return true;
         } catch (error) {
+          if (isSessionExpiredError(error)) sessionExpired = true;
           console.error(error);
           return false;
         }
@@ -226,9 +230,9 @@ export default function DataSync() {
       const farmerResults = await Promise.all(farmersToSync.map(syncFarmer));
       if (farmerResults.some((synced: boolean) => !synced)) success = false;
 
-      const plotsLeft = plotsToSync.filter(
-        (plot: any) => !attachedPlotIds.has(plot.id)
-      );
+      const plotsLeft = sessionExpired
+        ? []
+        : plotsToSync.filter((plot: any) => !attachedPlotIds.has(plot.id));
 
       const syncPlot = async (plot: any): Promise<boolean> => {
         try {
@@ -269,6 +273,7 @@ export default function DataSync() {
           await realm.realmDeleteOne(PlotSchema, `id == '${plot.id}'`);
           return true;
         } catch (error) {
+          if (isSessionExpiredError(error)) sessionExpired = true;
           console.error(error);
           return false;
         }
@@ -278,10 +283,28 @@ export default function DataSync() {
       if (plotResults.some((synced: boolean) => !synced)) success = false;
     } catch (error) {
       success = false;
+      if (isSessionExpiredError(error)) sessionExpired = true;
       console.error(error);
     } finally {
       setSyncing(false);
-      if (isCurrentSession(generation)) {
+      if (sessionExpired) {
+        // Do not gate this alert on the session generation: logging out used
+        // to change it and the user never learned that the session had expired.
+        if (isCurrentSession(generation)) {
+          await getItemsToSync();
+        }
+        Alert.alert(
+          i18n.t('synced.sessionExpiredTitle'),
+          i18n.t('synced.sessionExpiredMessage'),
+          [
+            { text: i18n.t('synced.later'), style: 'cancel' },
+            {
+              text: i18n.t('synced.logIn'),
+              onPress: () => router.push('/login'),
+            },
+          ]
+        );
+      } else if (isCurrentSession(generation)) {
         await getItemsToSync();
         Alert.alert(i18n.t('synced.syncedTitle'), success ? i18n.t('synced.syncedMessage') : i18n.t('server.syncError'));
       }
