@@ -1,4 +1,4 @@
-import { createContext, useEffect, useState } from 'react';
+import { createContext, useEffect, useRef, useState } from 'react';
 import { useStorageState } from './useStorageState';
 import { User } from '@/types/user';
 import NetInfo, { NetInfoState } from '@react-native-community/netinfo';
@@ -23,7 +23,7 @@ import { NativeModules, AppState } from 'react-native';
 import { getItemAsync } from 'expo-secure-store';
 import { clearOfflineContext, currentOfflinePath, selectOfflineContext } from '@/realm/context';
 import { allowSessionRequests, cancelSessionRequests, isCurrentSession, sessionGeneration } from '@/utils/sessionRequests';
-import { accessTokenFromSetCookie } from '@/utils/session';
+import { accessTokenFromSetCookie, SessionExpiredError } from '@/utils/session';
 import { syncFarmerCache } from '@/utils/farmerSync';
 
 const imageDirectoryJobs = new Map<string, Promise<void>>();
@@ -35,6 +35,12 @@ export type SessionState =
   | 'guest'
   | 'expired'
   | 'none';
+
+type RefreshResult =
+  | { status: 'refreshed'; token: string }
+  | { status: 'expired' }
+  | { status: 'error'; error: unknown }
+  | { status: 'changed' };
 
 export const AuthContext = createContext<{
   logIn: (username: string, password: string) => Promise<LogInResponse>;
@@ -168,6 +174,80 @@ export function SessionProvider(props: React.PropsWithChildren<any>) {
   const isConnected = networkState === 'online';
   const [newPlot, setNewPlot] = useState<Plot | null>(null);
   const renderGeneration = sessionGeneration();
+  const tokenRef = useRef<string | null>(accessToken);
+  const refreshRef = useRef<{
+    key: string;
+    promise: Promise<RefreshResult>;
+  } | null>(null);
+  const sessionExpiredRef = useRef(false);
+
+  useEffect(() => {
+    tokenRef.current = accessToken;
+  }, [accessToken]);
+
+  /**
+   * Renews the access token once for every concurrent caller. It never clears
+   * cookies or the offline Realm: an expired refresh token is a reason to ask
+   * for credentials, not to discard the pending queue.
+   */
+  const refreshSession = async (generation: number): Promise<RefreshResult> => {
+    const key = `${instance}|${generation}`;
+    const pending = refreshRef.current;
+    if (pending?.key === key) return pending.promise;
+
+    const promise = (async (): Promise<RefreshResult> => {
+      const startingToken = tokenRef.current;
+      try {
+        const response = await axios.post(
+          `${instance}/api/user/refresh_authentication`
+        );
+        const refreshedToken = accessTokenFromSetCookie(
+          response.headers['set-cookie']
+        );
+
+        // A login or another refresh may have replaced the session while this
+        // request was in flight. Do not let the old response clobber it.
+        if (
+          !isCurrentSession(generation) ||
+          tokenRef.current !== startingToken
+        ) {
+          return { status: 'changed' };
+        }
+        if (!refreshedToken) {
+          sessionExpiredRef.current = true;
+          setSessionState('expired');
+          return { status: 'expired' };
+        }
+
+        tokenRef.current = refreshedToken;
+        sessionExpiredRef.current = false;
+        await setAccessToken(refreshedToken);
+        setSessionState('authenticated');
+        return { status: 'refreshed', token: refreshedToken };
+      } catch (error) {
+        if (
+          !isCurrentSession(generation) ||
+          tokenRef.current !== startingToken
+        ) {
+          return { status: 'changed' };
+        }
+        const status = (error as { response?: { status?: number } })?.response
+          ?.status;
+        if (status === 401) {
+          sessionExpiredRef.current = true;
+          setSessionState('expired');
+          return { status: 'expired' };
+        }
+        return { status: 'error', error };
+      }
+    })();
+
+    refreshRef.current = { key, promise };
+    promise.finally(() => {
+      if (refreshRef.current?.promise === promise) refreshRef.current = null;
+    });
+    return promise;
+  };
 
   // Reads NetInfo on demand and keeps the shared state in sync, so the session
   // check and the foreground refresh agree on what "online" means.
@@ -210,11 +290,13 @@ export function SessionProvider(props: React.PropsWithChildren<any>) {
       return false;
     }
     if (!connected) {
+      sessionExpiredRef.current = false;
       setSessionState('authenticated');
       return true;
     }
 
     if (accessToken && !isTokenExpired(accessToken)) {
+      sessionExpiredRef.current = false;
       setSessionState('authenticated');
       return true;
     }
@@ -222,21 +304,11 @@ export function SessionProvider(props: React.PropsWithChildren<any>) {
     // The stored access token expired: try to renew it before giving up, so a
     // valid refresh token keeps the session without asking for credentials.
     if (accessToken && accessToken !== 'none') {
-      try {
-        const response = await axios.post(
-          `${instance}/api/user/refresh_authentication`
-        );
-        const refreshedToken = accessTokenFromSetCookie(
-          response.headers['set-cookie']
-        );
-
-        if (refreshedToken) {
-          await setAccessToken(refreshedToken);
-          setSessionState('authenticated');
-          return true;
-        }
-      } catch (error) {
-        console.error('Error refreshing the session:', error);
+      const result = await refreshSession(sessionGeneration());
+      if (result.status === 'refreshed') return true;
+      if (result.status === 'changed') return false;
+      if (result.status === 'error') {
+        console.error('Error refreshing the session:', result.error);
       }
     }
 
@@ -318,6 +390,8 @@ export function SessionProvider(props: React.PropsWithChildren<any>) {
 
           if (!isCurrentSession(generation)) return { success: false, errorStatus: 'GENERIC_ERROR' };
           await setCompanies(companyDetailsResp);
+          tokenRef.current = accessToken;
+          sessionExpiredRef.current = false;
           await setAccessToken(accessToken);
 
           return { success: true, errorStatus: '' };
@@ -330,6 +404,8 @@ export function SessionProvider(props: React.PropsWithChildren<any>) {
         try {
           await cancelSessionRequests();
           await NativeModules.ServerTransport.clearCookies();
+          tokenRef.current = null;
+          sessionExpiredRef.current = false;
           await setAccessToken(null);
           setSessionState('none');
           await setUser(null);
@@ -354,6 +430,8 @@ export function SessionProvider(props: React.PropsWithChildren<any>) {
     if (!NativeModules.ServerTransport) throw new Error('Server transport is unavailable');
     await cancelSessionRequests();
     await NativeModules.ServerTransport.clearCookies();
+    tokenRef.current = null;
+    sessionExpiredRef.current = false;
     await setAccessToken(null);
     setSessionState('none');
     await setUser(null);
@@ -370,6 +448,8 @@ export function SessionProvider(props: React.PropsWithChildren<any>) {
 
   const logInGuest = async () => {
     allowSessionRequests(instance);
+    tokenRef.current = null;
+    sessionExpiredRef.current = false;
     await selectOfflineContext(instance, 0);
     setGuestAccess(true);
     setSessionState('guest');
@@ -462,26 +542,55 @@ export function SessionProvider(props: React.PropsWithChildren<any>) {
   };
 
   const makeRequest = async ({ url, method, body, headers, timeout }: RequestParams) => {
-    if (!isCurrentSession(renderGeneration)) throw new Error('Session changed');
-    if (isTokenExpired(accessToken ?? '')) {
-      await logOut();
-      return;
+    const generation = renderGeneration;
+    if (!isCurrentSession(generation)) throw new Error('Session changed');
+    if (sessionExpiredRef.current) throw new SessionExpiredError();
+
+    const send = () =>
+      axios.request({
+        url: instance + url,
+        method,
+        headers: {
+          'Cache-Control': 'no-cache, no-store, max-age=0, must-revalidate',
+          Pragma: 'no-cache',
+          Expires: '0',
+          ...headers,
+        },
+        data: body,
+        timeout,
+      });
+
+    const token = tokenRef.current ?? accessToken ?? '';
+    let refreshed = false;
+    if (isTokenExpired(token)) {
+      const result = await refreshSession(generation);
+      if (result.status === 'changed') throw new Error('Session changed');
+      if (result.status === 'expired') throw new SessionExpiredError();
+      if (result.status === 'error') throw result.error;
+      refreshed = true;
     }
 
-    const generation = renderGeneration;
-    const response = await axios.request({
-      url: instance + url,
-      method,
-      headers: {
-        'Cache-Control': 'no-cache, no-store, max-age=0, must-revalidate',
-        Pragma: 'no-cache',
-        Expires: '0',
-      },
-      data: body,
-      timeout,
-    });
-    if (!isCurrentSession(generation)) throw new Error('Session changed');
-    return response;
+    try {
+      const response = await send();
+      if (!isCurrentSession(generation)) throw new Error('Session changed');
+      return response;
+    } catch (error) {
+      if (!isCurrentSession(generation)) throw new Error('Session changed');
+      // A 401 is returned by the security filter before the controller, so the
+      // request had no side effect and can be retried once after renewing.
+      const status = (error as { response?: { status?: number } })?.response
+        ?.status;
+      if (!refreshed && status === 401) {
+        const result = await refreshSession(generation);
+        if (result.status === 'changed') throw new Error('Session changed');
+        if (result.status === 'expired') throw new SessionExpiredError();
+        if (result.status === 'error') throw result.error;
+        const retry = await send();
+        if (!isCurrentSession(generation)) throw new Error('Session changed');
+        return retry;
+      }
+      throw error;
+    }
   };
 
   const fetchProductTypes = async (user: User) => {

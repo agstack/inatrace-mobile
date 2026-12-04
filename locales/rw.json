@@ -278,6 +278,10 @@
     "offlineMode": "Modi y'uburiri",
     "syncedTitle": "Byahuje",
     "syncedMessage": "Imyirondoro yahuje neza",
-    "guestWarning": "Ugomba kugira konti kugira ngo ushobore guhuza amakuru, kanda ku buto buri hasi kugira ngo utangire"
+    "guestWarning": "Ugomba kugira konti kugira ngo ushobore guhuza amakuru, kanda ku buto buri hasi kugira ngo utangire",
+    "sessionExpiredTitle": "Igihe cyo kwinjira kirangiye",
+    "sessionExpiredMessage": "Igihe cyo kwinjira kirangiye. Ibintu bitegereje byabitswe. Ongera winjire kugira ngo ukomeze guhuza.",
+    "logIn": "Injira",
+    "later": "Nyuma"
   }
 }

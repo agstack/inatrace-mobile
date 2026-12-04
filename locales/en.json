@@ -278,6 +278,10 @@
     "offlineMode": "Offline mode",
     "syncedTitle": "Synced",
     "syncedMessage": "Data successfully synced",
-    "guestWarning": "You need to have an account to sync data, click on the button below to get started"
+    "guestWarning": "You need to have an account to sync data, click on the button below to get started",
+    "sessionExpiredTitle": "Session expired",
+    "sessionExpiredMessage": "Your session expired. Pending items were kept. Log in again to continue syncing.",
+    "logIn": "Log in",
+    "later": "Later"
   }
 }

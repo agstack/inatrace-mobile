@@ -278,6 +278,10 @@
     "offlineMode": "Offline-Modus",
     "syncedTitle": "Synchronisiert",
     "syncedMessage": "Daten erfolgreich synchronisiert",
-    "guestWarning": "Sie müssen ein Konto haben, um Daten zu synchronisieren. Klicken Sie auf den unten stehenden Button, um zu beginnen"
+    "guestWarning": "Sie müssen ein Konto haben, um Daten zu synchronisieren. Klicken Sie auf den unten stehenden Button, um zu beginnen",
+    "sessionExpiredTitle": "Sitzung abgelaufen",
+    "sessionExpiredMessage": "Ihre Sitzung ist abgelaufen. Ausstehende Einträge wurden beibehalten. Melden Sie sich erneut an, um die Synchronisierung fortzusetzen.",
+    "logIn": "Anmelden",
+    "later": "Später"
   }
 }

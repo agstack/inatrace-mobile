@@ -278,6 +278,10 @@
     "offlineMode": "Modo sin conexión",
     "syncedTitle": "Sincronizado",
     "syncedMessage": "Datos sincronizados con éxito",
-    "guestWarning": "Necesitas tener una cuenta para sincronizar datos, haz clic en el botón de abajo para comenzar"
+    "guestWarning": "Necesitas tener una cuenta para sincronizar datos, haz clic en el botón de abajo para comenzar",
+    "sessionExpiredTitle": "Sesión expirada",
+    "sessionExpiredMessage": "Tu sesión expiró. Los elementos pendientes se conservaron. Inicia sesión de nuevo para continuar la sincronización.",
+    "logIn": "Iniciar sesión",
+    "later": "Más tarde"
   }
 }
