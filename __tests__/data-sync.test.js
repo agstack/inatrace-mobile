@@ -46,7 +46,7 @@ test('synchronizes only pending records read from the active context', async () 
   expect(send).toHaveBeenCalledTimes(1);
   expect(send.mock.calls[0][0].url).toBe('/api/company/userCustomers/add/2');
   expect(send.mock.calls[0][0].body.name).toBe('B farmer');
-  expect(send.mock.calls[0][0].headers).toBeUndefined();
+  expect(send.mock.calls[0][0].headers).toEqual({ 'Idempotency-Key': 'b-1' });
   expect(realm.realmUpdate).toHaveBeenCalledWith(expect.anything(), 'b-1', 'synced', true);
   await act(async () => tree.unmount());
 });
@@ -107,6 +107,8 @@ test('marks a successful farmer and its plot when another farmer fails', async (
     await act(async () => { await sync.props.onPress(); });
 
     expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0][0].headers).toEqual({ 'Idempotency-Key': 'ok-1' });
+    expect(send.mock.calls[1][0].headers).toEqual({ 'Idempotency-Key': 'fail-1' });
     expect(realm.realmUpdate).toHaveBeenCalledWith(expect.anything(), 'ok-1', 'synced', true);
     expect(realm.realmUpdate).not.toHaveBeenCalledWith(expect.anything(), 'fail-1', 'synced', true);
     expect(realm.realmDeleteOne).toHaveBeenCalledWith(expect.anything(), "id == 'plot-ok'");
@@ -142,6 +144,8 @@ test('deletes the successful standalone plot when another plot fails', async () 
     await act(async () => { await sync.props.onPress(); });
 
     expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[0][0].headers).toEqual({ 'Idempotency-Key': 'plot-ok' });
+    expect(send.mock.calls[1][0].headers).toEqual({ 'Idempotency-Key': 'plot-fail' });
     expect(realm.realmUpdate).not.toHaveBeenCalled();
     expect(realm.realmDeleteOne).toHaveBeenCalledWith(expect.anything(), "id == 'plot-ok'");
     expect(realm.realmDeleteOne).not.toHaveBeenCalledWith(expect.anything(), "id == 'plot-fail'");
@@ -157,7 +161,7 @@ test('sends active-context data to a local HTTP fixture', async () => {
     let body = '';
     req.on('data', part => { body += part; });
     req.on('end', () => {
-      received.push({ path: req.url, body: JSON.parse(body) });
+      received.push({ path: req.url, body: JSON.parse(body), headers: req.headers });
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ status: 'OK' }));
     });
@@ -169,9 +173,9 @@ test('sends active-context data to a local HTTP fixture', async () => {
   const pendingB = { id: 'b-http', userId: '1', name: 'B only', surname: '', synced: false,
     data: JSON.stringify({ id: 'b-http', name: 'B only', plots: [] }) };
   realm.realmRead.mockImplementation(async schema => schema.name === 'Farmer' ? [pendingB] : []);
-  const send = ({ url, body }) => new Promise((resolve, reject) => {
+  const send = ({ url, body, headers }) => new Promise((resolve, reject) => {
     const req = http.request({ host: '127.0.0.1', port: fixture.address().port, path: url, method: 'POST',
-      headers: { 'Content-Type': 'application/json' } }, res => {
+      headers: { 'Content-Type': 'application/json', ...headers } }, res => {
       let data = ''; res.on('data', part => { data += part; });
       res.on('end', () => resolve({ data: JSON.parse(data) }));
     });
@@ -189,6 +193,7 @@ test('sends active-context data to a local HTTP fixture', async () => {
     expect(received).toHaveLength(1);
     expect(received[0].path).toBe('/api/company/userCustomers/add/2');
     expect(received[0].body.name).toBe('B only');
+    expect(received[0].headers['idempotency-key']).toBe('b-http');
     expect(realm.realmUpdate).toHaveBeenCalledWith(expect.anything(), 'b-http', 'synced', true);
   } finally {
     if (tree) await act(async () => tree.unmount());
