@@ -43,7 +43,7 @@ module.exports = defineConfig([
   },
   {
     // Build-time config and Expo config plugins run in Node, not in the app.
-    files: ['*.config.js', 'plugins/**/*.js'],
+    files: ['*.config.js', 'plugins/**/*.js', 'scripts/**/*.js'],
     languageOptions: {
       globals: { __dirname: 'readonly' },
     },
