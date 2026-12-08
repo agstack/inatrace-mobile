@@ -209,6 +209,9 @@ export default function DataSync() {
             url: `/api/company/userCustomers/add/${selectedCompany}`,
             method: 'POST',
             body: farmerBody,
+            headers: {
+              'Idempotency-Key': farmer.id,
+            },
           });
           assertContext();
 
@@ -265,6 +268,9 @@ export default function DataSync() {
             url: `/api/company/userCustomers/${plot.farmerId.toString()}/plots/add`,
             method: 'POST',
             body: plotBody,
+            headers: {
+              'Idempotency-Key': plot.id,
+            },
           });
           assertContext();
 
