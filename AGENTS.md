@@ -25,7 +25,7 @@ npx expo run:android         # native build on a device or emulator (or run:ios)
   need no device, emulator or backend.
 - Lint and type check are clean; don't add warnings or errors. CI runs all three
   checks on every pull request.
-- The app reads its settings from `.env` (`EXPO_PUBLIC_*`, see `README.md`). Public
+- The app reads its settings from `.env` (`EXPO_PUBLIC_*`, see `docs/configuration.md`). Public
   Expo variables are compiled into the app, so they must never hold secrets. Never
   commit `.env`, signing keys, certificates or tokens.
 - Run the tests you touched (or all of them) before claiming a change works, and say
