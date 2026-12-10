@@ -64,7 +64,7 @@ and the tag are created, and the run's summary says to build by hand.
 
 The workflows do not wait for the builds; their pages on expo.dev are linked from the
 release notes. Signing credentials live in EAS, not in this repository. The Codemagic
-`ios-testflight` workflow (`codemagic.yaml`, see `README.md`) remains an independent way to
+`ios-testflight` workflow (`codemagic.yaml`, see [docs/building.md](docs/building.md)) remains an independent way to
 build and upload the iOS app; it is not driven by these phases.
 
 ## Phases
