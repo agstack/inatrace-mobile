@@ -10,6 +10,7 @@
     "test": "jest --watchAll",
     "postinstall": "patch-package",
     "test:ci": "jest --ci",
+    "test:coverage": "jest --ci --coverage",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },

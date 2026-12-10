@@ -48,12 +48,19 @@ backend are in [Getting started](docs/getting-started.md).
 The same checks run in CI (`.github/workflows/ci.yml`) for every pull request and every push to `main`, and again when a release is prepared (see [RELEASE.md](RELEASE.md)):
 
 ```bash
-npm run lint       # ESLint (Expo's universe/native rules with Prettier)
-npm run typecheck  # tsc --noEmit
-npm run test:ci    # Jest, single run (`npm test` watches)
+npm run lint                    # ESLint (Expo's universe/native rules with Prettier)
+npm run typecheck               # tsc --noEmit
+npm run test:ci                 # Jest, single run (`npm test` watches)
+npm run test:coverage           # Jest with lcov in coverage/
+node scripts/coverage-summary.js # coverage/coverage-summary.json and Markdown summary
 ```
 
 CI uses the Node version in `.nvmrc`.
+
+The coverage report only includes files loaded by the Jest tests; it is not
+app-wide coverage. CI publishes `coverage/lcov.info` and
+`coverage/coverage-summary.json` as the `mobile-coverage` artifact and does not
+apply a coverage threshold.
 
 ## Releases
 
