@@ -8,8 +8,9 @@ Report security problems privately, as described in [SECURITY.md](SECURITY.md).
 ## Setup
 
 You need Node.js and npm, and for a native build the Android SDK (or Xcode for iOS)
-with a device or emulator. [README.md](README.md) covers the `.env` settings and
-running the app locally.
+with a device or emulator. [docs/getting-started.md](docs/getting-started.md) covers
+running the app locally, and [docs/configuration.md](docs/configuration.md) the `.env`
+settings.
 
 ## Tests
 

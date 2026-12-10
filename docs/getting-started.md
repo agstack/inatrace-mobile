@@ -45,19 +45,33 @@ server transport in `plugins/`). After the first build, JavaScript changes reloa
 a change to `app.config.js`, `plugins/` or a native dependency needs `run:android` or `run:ios`
 again.
 
-### Against a backend on your machine
+### Against a backend on your machine (Android)
 
-Development builds accept plain HTTP for `localhost`, `127.0.0.1` and `10.0.2.2`; release builds
-accept only HTTPS. The Android emulator reaches your machine at `10.0.2.2`, so with the platform's
-dev stack on port 8000:
+A local backend usually speaks plain HTTP. Two separate things decide whether the app can use
+it:
+
+- **The app's own URL check** (`utils/servers.ts`). A server *added on the login screen* may use
+  HTTP only in a development build (`__DEV__`), and only for `localhost`, `127.0.0.1`, `[::1]`
+  and `10.0.2.2`; anywhere else, and in every release build, it must be HTTPS. The servers
+  configured in `.env` (`EXPO_PUBLIC_API_URI` and the others) are not held to that rule: the app
+  takes them as configured.
+- **Android's cleartext policy**, which applies to the whole app below that check. By default
+  Android refuses plain HTTP unless the app's manifest allows it, and `ALLOW_CLEARTEXT=true` makes the
+  build set `android:usesCleartextTraffic="true"`. That allows plain HTTP **to any host**, for
+  everything the app sends, so set it only for local work and never for a build you distribute.
+  It is read when the native project is generated: run `npx expo run:android` again after
+  changing it.
+
+The Android emulator reaches your machine at `10.0.2.2`, so with the platform's dev stack on
+port 8000:
 
 ```env
 EXPO_PUBLIC_API_URI=http://10.0.2.2:8000
 ALLOW_CLEARTEXT=true
 ```
 
-`ALLOW_CLEARTEXT` is read when the native project is generated: it lets Android send plain HTTP
-at all. Set it only for local work, and run `npx expo run:android` again after changing it.
+On iOS, plain HTTP is governed by App Transport Security, which this repository does not
+configure; running against a plain-HTTP backend on iOS has not been verified.
 
 ## Checks
 

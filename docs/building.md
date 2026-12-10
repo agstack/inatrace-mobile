@@ -16,7 +16,9 @@ to users: store builds with EAS, iOS builds with Codemagic, and how a release is
 
 The `development` and `production` profiles take the [settings](configuration.md) from the
 environment of the build, so set them as EAS environment variables (or in your shell, for a
-local `eas build`). The secret Mapbox token belongs in an EAS secret, never in `eas.json`.
+local `eas build`). The secret Mapbox token belongs in an EAS secret, never in `eas.json`. EAS
+builds still compile that token into the app; see
+[the Mapbox download token](configuration.md#the-mapbox-download-token-in-local-and-eas-builds).
 
 ```bash
 npm install -g eas-cli
